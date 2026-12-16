@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { Quality } from "../view/scene";
-type Page = "port" | "sailing" | "paused";
+import type { Mode } from "../game/battle";
+type Page = "port" | "sailing" | "paused" | "results";
 type Panel = "settings" | "controls" | null;
 type Settings = { quality: Quality; fps: boolean };
 function load(): Settings {
@@ -18,7 +19,9 @@ type UI = Settings & {
   page: Page;
   panel: Panel;
   session: number;
-  start: () => void;
+  mode: Mode;
+  start: (mode?: Mode) => void;
+  finish: () => void;
   pause: () => void;
   resume: () => void;
   port: () => void;
@@ -30,8 +33,15 @@ export const useUI = create<UI>((set, get) => ({
   page: "port",
   panel: null,
   session: 0,
-  start: () =>
-    set((s) => ({ page: "sailing", panel: null, session: s.session + 1 })),
+  mode: "free",
+  finish: () => set({ page: "results" }),
+  start: (mode = get().mode) =>
+    set((s) => ({
+      mode,
+      page: "sailing",
+      panel: null,
+      session: s.session + 1,
+    })),
   pause: () => set({ page: "paused" }),
   resume: () => set({ page: "sailing", panel: null }),
   port: () => set({ page: "port", panel: null }),

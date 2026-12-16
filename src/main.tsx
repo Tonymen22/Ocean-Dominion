@@ -70,7 +70,7 @@ function Port() {
           </button>
         </nav>
         <span className="version">
-          <i /> VERSIÓN 0.1
+          <i /> VERSIÓN 0.2
         </span>
       </header>
       <div className="hero">
@@ -92,7 +92,12 @@ function Port() {
           <br className="wide" /> en aguas abiertas.
         </p>
         <div className="actions">
-          <button className="primary" onClick={s.start}>
+          <button className="primary" onClick={() => s.start("battle")}>
+            <Ship size={19} />
+            Batalla de prueba
+            <ArrowRight size={19} />
+          </button>
+          <button className="secondary" onClick={() => s.start("free")}>
             <Navigation size={19} />
             Iniciar navegación
             <ArrowRight size={19} />
@@ -124,12 +129,17 @@ function Port() {
         <div>
           <Compass size={14} /> ATLÁNTICO NORTE
         </div>
-        <span>FASE 0.1</span>
+        <span>FASE 0.2</span>
       </footer>
     </main>
   );
 }
 const controls = [
+  ["1 / 2", "Seleccionar artillería o torpedos en batalla"],
+  [
+    "Ratón",
+    "Apuntar y disparar con el botón izquierdo. Mantener para repetir.",
+  ],
   ["W / S", "Aumentar o reducir potencia y dar marcha atrás"],
   ["A / D", "Girar el timón a babor o estribor"],
   ["Q / E", "Rotar la cámara"],
