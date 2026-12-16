@@ -1,3 +1,4 @@
+import { outfit } from "./weapons";
 export const vessel = {
   name: "D-17 Águila",
   length: 29,
@@ -22,9 +23,21 @@ export function shore(angle: number) {
 export const neutral = { power: 0, steer: 0 };
 export type Command = typeof neutral;
 let nextEntityId = 0;
-export function createShip() {
+export type Status = "operational" | "destroyed" | "sunk";
+export function createShip(
+  team: "azul" | "rojo" = "azul",
+  controller: "human" | "ai" = "human",
+) {
   return {
     id: "ship-" + ++nextEntityId,
+    team,
+    controller,
+    model: "D-17",
+    shipClass: "Albatros",
+    status: "operational" as Status,
+    sinking: 0,
+    components: { propulsion: 100, weapons: 100, bridge: 100 },
+    arms: outfit(),
     x: 0,
     z: 0,
     heading: 0,
@@ -54,10 +67,13 @@ export function blocked(x: number, z: number, heading: number) {
   return false;
 }
 export function simulate(s: Ship, cmd: Command, dt: number) {
+  if (s.status !== "operational") return;
   s.throttle = clamp(s.throttle + cmd.power * vessel.throttleRate * dt, -1, 1);
   s.rudder = approach(s.rudder, cmd.steer, vessel.steerRate * dt);
   const target =
-    s.throttle * (s.throttle >= 0 ? vessel.maxSpeed : vessel.reverseSpeed);
+    (0.35 + (0.65 * s.components.propulsion) / 100) *
+    s.throttle *
+    (s.throttle >= 0 ? vessel.maxSpeed : vessel.reverseSpeed);
   s.speed = approach(
     s.speed,
     target,
@@ -66,7 +82,12 @@ export function simulate(s: Ship, cmd: Command, dt: number) {
   const ratio = Math.abs(s.speed) / vessel.maxSpeed;
   const next =
     s.heading +
-    s.rudder * vessel.turnRate * Math.sqrt(ratio) * Math.sign(s.speed) * dt;
+    (0.4 + (0.6 * s.components.bridge) / 100) *
+      s.rudder *
+      vessel.turnRate *
+      Math.sqrt(ratio) *
+      Math.sign(s.speed) *
+      dt;
   const x = s.x + Math.sin(next) * s.speed * dt,
     z = s.z - Math.cos(next) * s.speed * dt;
   if (blocked(x, z, next)) {

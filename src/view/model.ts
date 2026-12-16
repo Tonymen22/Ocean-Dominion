@@ -107,10 +107,24 @@ export function destroyer() {
     cyl(0.68, 0.68, 0.49, 0, 4.25, z, dark);
   }
   for (const z of [-9, 9]) {
-    const dir = Math.sign(z);
+    const start = g.children.length;
     cyl(0.94, 1.18, 0.8, 0, 1.65, z, steel, 8);
     for (const x of [-0.32, 0.32])
-      spar(v(x, 1.9, z), v(x, 2.15, z + dir * 2.9), 0.12);
+      spar(v(x, 1.9, z), v(x, 2.15, z - 2.9), 0.12);
+    const pieces = g.children.slice(start),
+      pivot = new T.Group();
+    pivot.name = z < 0 ? "bow" : "stern";
+    pivot.position.z = z;
+    for (const piece of pieces) {
+      piece.position.z -= z;
+      pivot.add(piece);
+    }
+    g.add(pivot);
+    if (z > 0) pivot.rotation.y = Math.PI;
+  }
+  for (const z of [1, 1.55, 2.1]) {
+    const tube = cyl(0.18, 0.18, 2.6, 0, 2.17, z, dark);
+    tube.rotation.z = Math.PI / 2;
   }
   for (const [z, h] of [
     [-2.9, 8.2],

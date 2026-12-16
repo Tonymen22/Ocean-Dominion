@@ -1,8 +1,11 @@
+import { CombatEffects } from "./combat";
+import type { Session } from "../game/battle";
+import { sees, type Point } from "../game/contacts";
 import * as T from "three";
 import { destroyer } from "./model";
 import { ocean, terrain } from "./ocean";
 import { CameraRig } from "./camera";
-import { limit, vessel, type Ship } from "../game/world";
+import { limit, vessel } from "../game/world";
 export type Quality = "baja" | "media" | "alta";
 const levels = {
   baja: [1, 0, 0.45, 45],
@@ -18,7 +21,63 @@ export class SeaScene {
   private camera = new T.OrthographicCamera(-60, 60, 60, -60, 0.1, 1600);
   private light = new T.DirectionalLight(0xffefd3, 2.4);
   private sea = ocean();
-  private ship = destroyer();
+  private template = destroyer();
+  private models = new Map<string, { root: T.Group; mounts: T.Object3D[] }>();
+  private combat = new CombatEffects();
+  private profile: Quality = "media";
+  private ray = new T.Raycaster();
+  private surface = new T.Plane(new T.Vector3(0, 1, 0), 0);
+  private intersection = new T.Vector3();
+  private ndc = new T.Vector2();
+  worldPoint(x: number, y: number): Point | null {
+    const r = this.host.getBoundingClientRect();
+    this.ndc.set(
+      ((x - r.left) / r.width) * 2 - 1,
+      1 - ((y - r.top) / r.height) * 2,
+    );
+    this.ray.setFromCamera(this.ndc, this.camera);
+    return this.ray.ray.intersectPlane(this.surface, this.intersection)
+      ? { x: this.intersection.x, z: this.intersection.z }
+      : null;
+  }
+  screenPoint(p: Point) {
+    const v = this.intersection.set(p.x, 6, p.z).project(this.camera);
+    return { left: (v.x + 1) * 50, top: (1 - v.y) * 50 };
+  }
+  private fleet(w: Session) {
+    for (const s of w.ships) {
+      let model = this.models.get(s.id);
+      if (!model) {
+        const root = this.template.clone(true);
+        model = {
+          root,
+          mounts: [
+            root.getObjectByName("bow")!,
+            root.getObjectByName("stern")!,
+          ],
+        };
+        this.models.set(s.id, model);
+        this.scene.add(root);
+      }
+      const { root, mounts } = model;
+      root.visible =
+        s.status !== "sunk" && (s === w.player || sees(w.player, s));
+      root.position.set(
+        s.x,
+        0.1 * Math.sin(this.timer * 1.3) - s.sinking * 2.3,
+        s.z,
+      );
+      root.rotation.order = "YXZ";
+      root.rotation.set(
+        0.012 * Math.sin(this.timer) + s.sinking * 0.07,
+        -s.heading,
+        0.023 * Math.sin(this.timer * 0.83) +
+          s.rudder * s.speed * 0.002 +
+          s.sinking * 0.15,
+      );
+      mounts.forEach((m, i) => (m.rotation.y = -s.arms.turrets[i].angle));
+    }
+  }
   private trail = new Float32Array(180 * 3);
   private wake: T.Points<T.BufferGeometry, T.ShaderMaterial>;
   private life = new Float32Array(180);
@@ -37,7 +96,7 @@ export class SeaScene {
     this.scene.background = new T.Color(0x39616a);
     this.scene.add(
       this.sea,
-      this.ship,
+      this.combat.mesh,
       terrain(),
       new T.HemisphereLight(0xe8f3f3, 0x758b8d, 2),
     );
@@ -86,6 +145,7 @@ export class SeaScene {
     this.observer.observe(host);
   }
   quality(q: Quality) {
+    this.profile = q;
     const [ratio, shadow, effects, count] = levels[q];
     this.count = count;
     this.tip %= count;
@@ -102,7 +162,8 @@ export class SeaScene {
   private resize() {
     this.renderer.setSize(this.host.clientWidth, this.host.clientHeight);
   }
-  draw(s: Ship, dt: number) {
+  draw(w: Session, dt: number) {
+    const s = w.player;
     this.timer += dt;
     this.sea.material.uniforms.vesselPose.value.set(
       s.x,
@@ -111,23 +172,25 @@ export class SeaScene {
       s.speed,
     );
     this.sea.material.uniforms.time.value = this.timer;
-    this.ship.position.set(s.x, 0.1 * Math.sin(this.timer * 1.3), s.z);
-    this.ship.rotation.order = "YXZ";
-    this.ship.rotation.set(
-      0.012 * Math.sin(this.timer),
-      -s.heading,
-      0.023 * Math.sin(this.timer * 0.83) + s.rudder * s.speed * 0.002,
-    );
-    this.center.lerp(this.ship.position, 1 - Math.exp(-dt * 6));
+    this.fleet(w);
+    this.combat.draw(w, this.profile);
+    const focus = this.models.get(s.id)!.root.position;
+    this.center.lerp(focus, 1 - Math.exp(-dt * 6));
     const [x, y, z] = this.rig.offset();
     this.camera.position.set(this.center.x + x, y, this.center.z + z);
     this.camera.lookAt(this.center.x, 0, this.center.z);
     const h = this.rig.range / 2,
-      w = (h * this.host.clientWidth) / Math.max(1, this.host.clientHeight);
-    Object.assign(this.camera, { left: -w, right: w, top: h, bottom: -h });
+      width = (h * this.host.clientWidth) / Math.max(1, this.host.clientHeight);
+    Object.assign(this.camera, {
+      left: -width,
+      right: width,
+      top: h,
+      bottom: -h,
+    });
     this.camera.updateProjectionMatrix();
+    this.camera.updateMatrixWorld();
     this.light.position.set(s.x - 50, 85, s.z - 40);
-    this.light.target.position.copy(this.ship.position);
+    this.light.target.position.copy(focus);
     for (let i = 0; i < this.count; i++)
       this.life[i] = Math.max(0, this.life[i] - dt * 0.24);
     this.cursor += (Math.abs(s.speed) * dt * this.count) / 90;
@@ -160,6 +223,7 @@ export class SeaScene {
     this.observer.disconnect();
     const mats = new Set<T.Material>(),
       geos = new Set<T.BufferGeometry>();
+    this.scene.add(this.template);
     this.scene.traverse((o) => {
       if (o instanceof T.Mesh || o instanceof T.Line || o instanceof T.Points) {
         geos.add(o.geometry);
